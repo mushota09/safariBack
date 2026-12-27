@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.dependencies import verify_api_key
+from app.dependencies import BoardingAccess, verify_api_key
 from app.modules.embarquement.service import embarquement_service
 
 router = APIRouter(prefix="/embarquement", tags=["Embarquement"])
@@ -48,9 +48,10 @@ class SelectiveScanRequest(BaseModel):
 async def scan_ticket_path(
     numero_ticket: str,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[bool, Depends(verify_api_key)],
+    access: Annotated[BoardingAccess, Depends(verify_api_key)],
 ):
     """Scan via path (rétrocompat) — accepte aussi un QR signé URL-safe."""
+    await embarquement_service.ensure_company(db, numero_ticket, access.compagnie_id)
     return await embarquement_service.scan_ticket(db, numero_ticket)
 
 
@@ -58,7 +59,7 @@ async def scan_ticket_path(
 async def scan_ticket_body(
     payload: ScanRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[bool, Depends(verify_api_key)],
+    access: Annotated[BoardingAccess, Depends(verify_api_key)],
 ):
     """Scan d'un ticket via body JSON. Accepte ``code`` / ``qr_code`` / ``numero_ticket``."""
     code = payload.resolved().strip()
@@ -67,6 +68,7 @@ async def scan_ticket_body(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Missing scan code",
         )
+    await embarquement_service.ensure_company(db, code, access.compagnie_id)
     return await embarquement_service.scan_ticket(db, code)
 
 
@@ -74,9 +76,10 @@ async def scan_ticket_body(
 async def verify_ticket(
     numero_ticket: str,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[bool, Depends(verify_api_key)],
+    access: Annotated[BoardingAccess, Depends(verify_api_key)],
 ):
     """Vérifie la validité d'un billet sans l'embarquer."""
+    await embarquement_service.ensure_company(db, numero_ticket, access.compagnie_id)
     return await embarquement_service.verify_ticket(db, numero_ticket)
 
 
@@ -84,7 +87,7 @@ async def verify_ticket(
 async def verify_ticket_body(
     payload: ScanRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[bool, Depends(verify_api_key)],
+    access: Annotated[BoardingAccess, Depends(verify_api_key)],
 ):
     """Vérifie un billet via body JSON (utile pour les QR signés volumineux).
 
@@ -97,6 +100,7 @@ async def verify_ticket_body(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Missing scan code",
         )
+    await embarquement_service.ensure_company(db, code, access.compagnie_id)
     return await embarquement_service.verify_ticket(db, code)
 
 
@@ -104,7 +108,7 @@ async def verify_ticket_body(
 async def scan_selective(
     payload: SelectiveScanRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[bool, Depends(verify_api_key)],
+    access: Annotated[BoardingAccess, Depends(verify_api_key)],
 ):
     """Embarquement sélectif depuis un QR global.
 
@@ -124,6 +128,7 @@ async def scan_selective(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide at least one passager_id or vehicule_id to board",
         )
+    await embarquement_service.ensure_company(db, code, access.compagnie_id)
     return await embarquement_service.scan_selective(
         db,
         code,

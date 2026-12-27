@@ -64,6 +64,31 @@ class EmbarquementService:
             return {"kind": "vehicule", "numero_ticket": code, "payload": None}
         return {"kind": "global", "numero_ticket": code, "payload": None}
 
+    async def ensure_company(self, db: AsyncSession, code: str, compagnie_id: Optional[int]) -> None:
+        """Refuse un billet d'une autre compagnie que celle du compte qui scanne."""
+        if compagnie_id is None:
+            return
+        target = await self._resolve_target(db, code)
+        numero = target["numero_ticket"]
+        kind = target["kind"]
+        if kind == "passager":
+            reservation_id = (await self._find_passager(db, numero)).reservation_id
+        elif kind == "vehicule":
+            reservation_id = (await self._find_vehicule(db, numero)).reservation_id
+        else:
+            reservation_id = (await self._find_global_ticket(db, numero)).reservation_id
+        owner = await db.scalar(
+            select(Bateau.compagnie_id)
+            .join(ProgrammeVoyage, ProgrammeVoyage.bateau_id == Bateau.id)
+            .join(Reservation, Reservation.voyage_id == ProgrammeVoyage.id)
+            .where(Reservation.id == reservation_id)
+        )
+        if owner != compagnie_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Ce billet appartient à une autre compagnie.",
+            )
+
     # ------------------------------------------------------------------
     # Scan complet : embarque tout (cas individuel, ou global "tout cocher")
     # ------------------------------------------------------------------

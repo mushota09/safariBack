@@ -109,7 +109,7 @@ class AuthService:
         password: str,
         company_code: str,
     ) -> Optional[Utilisateur]:
-        """Authentifie un admin compagnie via email + mot de passe + code compagnie.
+        """Authentifie un admin compagnie ou un agent via email + mot de passe + code compagnie.
 
         Le code compagnie doit correspondre à ``CompagnieBateau.code_admin`` de
         la compagnie à laquelle l'utilisateur est rattaché.
@@ -123,7 +123,7 @@ class AuthService:
             return None
 
         role_value = getattr(user.role, "value", user.role) if getattr(user, "role", None) is not None else None
-        is_admin = user.is_superuser or role_value in ("admin_compagnie", "super_admin")
+        is_admin = user.is_superuser or role_value in ("agent", "admin_compagnie", "super_admin")
         if not is_admin:
             return None
 

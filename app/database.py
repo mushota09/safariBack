@@ -50,9 +50,14 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db():
-    """Initialiser la base de données"""
+    """Initialiser la base de données (crée les tables et valeurs d'énumération manquantes)."""
+    from sqlalchemy import text
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if conn.dialect.name == "postgresql":
+            # create_all ne modifie pas un type ENUM déjà créé : on ajoute les rôles récents.
+            await conn.execute(text("ALTER TYPE roleutilisateur ADD VALUE IF NOT EXISTS 'agent'"))
 
 
 async def close_db():

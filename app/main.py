@@ -25,6 +25,9 @@ from app.modules.embarquement.router import router as embarquement_router
 from app.modules.websocket.router import router as websocket_router
 from app.modules.geographie.router import router as geographie_router
 from app.modules.admin.router import router as admin_router
+from app.modules.admin.agents import router as admin_agents_router
+from app.modules.admin.equipage import router as admin_equipage_router
+from app.modules.admin.colis import router as admin_colis_router, public_router as colis_router
 
 # Import des tâches périodiques
 from app.tasks.scheduler import start_scheduler, stop_scheduler
@@ -123,6 +126,10 @@ app.include_router(embarquement_router)
 app.include_router(websocket_router)
 app.include_router(geographie_router)
 app.include_router(admin_router)
+app.include_router(admin_agents_router)
+app.include_router(admin_equipage_router)
+app.include_router(admin_colis_router)
+app.include_router(colis_router)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 class RoleUtilisateur(str, enum.Enum):
     client = "client"
     admin_compagnie = "admin_compagnie"
+    agent = "agent"  # contrôle les billets à l'embarquement, rattaché à une compagnie
     super_admin = "super_admin"
 
 

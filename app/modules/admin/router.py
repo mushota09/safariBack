@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
-from app.dependencies import get_admin_user
+from app.dependencies import get_admin_user, get_staff_user
 from app.models.compagnie import Bateau, CompagnieBateau
 from app.models.paiement import ModePaiement, Paiement, StatutPaiement
 from app.models.reservation import Reservation, StatutReservation
@@ -23,6 +23,7 @@ from app.models.voyage import ProgrammeVoyage, StatutVoyage
 router = APIRouter(prefix="/admin", tags=["Back-office"])
 
 AdminUser = Annotated[Utilisateur, Depends(get_admin_user)]
+StaffUser = Annotated[Utilisateur, Depends(get_staff_user)]
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 
@@ -264,7 +265,7 @@ async def list_paiements(
 
 @router.get("/voyages")
 async def list_voyages(
-    user: AdminUser,
+    user: StaffUser,
     db: DB,
     compagnie_id: Optional[int] = None,
     statut: Optional[StatutVoyage] = None,
