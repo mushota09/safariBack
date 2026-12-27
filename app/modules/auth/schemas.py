@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from datetime import date
 from typing import Optional
 
@@ -46,6 +46,14 @@ class UserResponse(BaseModel):
     is_superuser: bool
     notification_email: bool
     notification_sms: bool
+    role: str = "client"
+    compagnie_id: Optional[int] = None
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _role_as_str(cls, value):
+        """Expose le rôle en texte (client, admin_compagnie, super_admin)."""
+        return getattr(value, "value", value) or "client"
 
     class Config:
         from_attributes = True

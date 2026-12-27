@@ -1,3 +1,4 @@
+import secrets
 from typing import Annotated
 from datetime import datetime, timedelta
 from fastapi import Depends, HTTPException, status, Header
@@ -28,6 +29,9 @@ async def get_current_user(
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id_str: str = payload.get("sub")
         if user_id_str is None:
+            raise credentials_exception
+        # Un jeton de rafraîchissement ne doit jamais servir d'accès.
+        if payload.get("type") not in (None, "access"):
             raise credentials_exception
         user_id = int(user_id_str)  # Convert string to int
     except (JWTError, ValueError):
@@ -171,6 +175,13 @@ def create_refresh_token(data: dict) -> str:
     return encoded_jwt
 
 
+def _is_staff(user: Utilisateur) -> bool:
+    """Vrai pour un compte du back-office (admin compagnie ou super admin)."""
+    role_value = getattr(user, "role", None)
+    role_value = getattr(role_value, "value", role_value)
+    return bool(user.is_superuser or role_value in ("admin_compagnie", "super_admin"))
+
+
 async def verify_api_key(
     x_api_key: Annotated[str | None, Header()] = None,
     authorization: Annotated[str | None, Header()] = None,
@@ -179,20 +190,24 @@ async def verify_api_key(
     """Vérifie l'autorisation pour les endpoints d'embarquement.
 
     Acceptable :
-    - clé API (header ``X-API-Key``) — pour les terminaux internes (kiosques) ;
-    - **OU** un JWT valide d'un utilisateur authentifié (admin compagnie,
-      super admin, ou agent embarquement). C'est cette voie qui est utilisée
-      depuis le frontend agent (mobile).
+    - clé API (header ``X-API-Key``) listée dans la variable d'environnement
+      ``EMBARQUEMENT_API_KEYS`` — pour les terminaux internes (kiosques).
+      Aucune clé n'est acceptée si la variable est vide ;
+    - **OU** un JWT valide d'un compte du back-office (admin compagnie ou
+      super admin). Un compte client est refusé.
     """
-    valid_api_keys = ["admin_api_key_changez_moi"]
-    if x_api_key and x_api_key in valid_api_keys:
+    valid_api_keys = settings.embarquement_api_keys_list
+    if x_api_key and valid_api_keys and any(
+        secrets.compare_digest(x_api_key, key) for key in valid_api_keys
+    ):
         return True
 
-    # Fallback : JWT
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1]
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            if payload.get("type") not in (None, "access"):
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
             user_id_str = payload.get("sub")
             if not user_id_str:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
@@ -201,15 +216,16 @@ async def verify_api_key(
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
         if db is None:
-            # En théorie inatteignable car FastAPI injecte toujours db
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="DB unavailable")
         result = await db.execute(select(Utilisateur).where(Utilisateur.id == user_id))
         user = result.scalar_one_or_none()
         if not user or not user.is_active:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive or unknown user")
+        if not _is_staff(user):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Boarding staff access required")
         return True
 
     raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
+        status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required (API key or Bearer token)",
     )

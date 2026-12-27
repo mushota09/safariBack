@@ -60,4 +60,3 @@ https://app.moneroo.io/auth/register
 
 https://fonts.google.com/specimen/Archivo+Black?preview.script=Latn
 
-SARARI=pvk_sandbox_2x8rgl|01KRBGJ8S1VAP7EVJZFR665XER

@@ -259,13 +259,14 @@ setInterval(() => {
 ### Embarquement
 
 ```bash
-# Scanner un billet
+# Scanner un billet (compte admin compagnie ou super admin connecté)
 POST /embarquement/scan/{numero_ticket}
-X-API-Key: admin_api_key_changez_moi
+Authorization: Bearer <access_token>
 
-# Vérifier un billet
+# Vérifier un billet depuis un terminal interne
+# (clé définie dans la variable EMBARQUEMENT_API_KEYS, jamais dans le code)
 GET /embarquement/verify/{numero_ticket}
-X-API-Key: admin_api_key_changez_moi
+X-API-Key: <clé du terminal>
 ```
 
 ## 🔧 Système d'Expand
