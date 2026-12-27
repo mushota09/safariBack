@@ -199,6 +199,29 @@ async def get_reservation(reservation_id: int, user: StaffUser, db: DB):
     return _reservation_dict(r, details=True)
 
 
+@router.get("/reservations/{reservation_id}/billet.pdf")
+async def get_reservation_ticket_pdf(reservation_id: int, user: StaffUser, db: DB):
+    """Réimpression du billet au guichet (réservation de la compagnie du compte)."""
+    from fastapi.responses import Response
+
+    from app.services.billet_pdf import billet_pdf
+
+    r = (await db.execute(select(Reservation).options(selectinload(Reservation.voyage)).where(Reservation.id == reservation_id))).scalar_one_or_none()
+    if r is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+    scope = _scope(user, None)
+    if scope is not None and r.voyage and r.voyage.compagnie_id != scope:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+    pdf = await billet_pdf(db, r)
+    if pdf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pas de billet : la réservation n'est pas payée")
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="billet-{r.reference_reservation}.pdf"', "Cache-Control": "no-store"},
+    )
+
+
 @router.get("/paiements")
 async def list_paiements(
     user: AdminUser,

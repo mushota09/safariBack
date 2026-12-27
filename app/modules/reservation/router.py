@@ -215,3 +215,26 @@ async def get_reservation_ticket(
             for v in vehicules
         ],
     }
+
+
+@router.get("/{reservation_id}/billet.pdf")
+async def get_reservation_ticket_pdf(
+    reservation_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[Utilisateur, Depends(get_current_user)],
+):
+    """Billet PDF d'une réservation payée du compte connecté."""
+    from fastapi import HTTPException, status
+    from fastapi.responses import Response
+
+    from app.services.billet_pdf import billet_pdf
+
+    reservation = await reservation_service.get_reservation(db, reservation_id, current_user.id)
+    pdf = await billet_pdf(db, reservation)
+    if pdf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Le billet sera disponible une fois le paiement confirmé")
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="billet-{reservation.reference_reservation}.pdf"', "Cache-Control": "no-store"},
+    )
