@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
-from app.dependencies import get_current_superuser
+from app.dependencies import get_admin_user
 from app.models.compagnie import Bateau
 from app.models.image_bateau import ImageBateau
 from app.models.utilisateur import Utilisateur
@@ -26,11 +26,17 @@ from app.modules.compagnie.schemas import (
 router = APIRouter(prefix="/bateaux/{bateau_id}/images", tags=["Galerie Bateau"])
 
 
-async def _get_bateau_or_404(db: AsyncSession, bateau_id: int) -> Bateau:
+async def _get_bateau_or_404(db: AsyncSession, bateau_id: int, user: Utilisateur | None = None) -> Bateau:
+    """Bateau demandé ; un admin compagnie ne peut toucher qu'aux bateaux de sa compagnie."""
     result = await db.execute(select(Bateau).where(Bateau.id == bateau_id))
     bateau = result.scalar_one_or_none()
     if not bateau:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bateau not found")
+    if user is not None:
+        role = getattr(user.role, "value", user.role)
+        is_super = user.is_superuser or role == "super_admin"
+        if not is_super and bateau.compagnie_id != user.compagnie_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bateau not found")
     return bateau
 
 
@@ -63,10 +69,10 @@ async def add_image(
     bateau_id: int,
     image_data: ImageBateauCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[Utilisateur, Depends(get_current_superuser)],
+    current_user: Annotated[Utilisateur, Depends(get_admin_user)],
 ):
     """Ajoute une image à la galerie d'un bateau (admin)."""
-    bateau = await _get_bateau_or_404(db, bateau_id)
+    bateau = await _get_bateau_or_404(db, bateau_id, current_user)
 
     if image_data.est_principale:
         # Désactiver toute autre image marquée comme principale dans la galerie.
@@ -97,9 +103,10 @@ async def update_image(
     image_id: int,
     image_data: ImageBateauUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[Utilisateur, Depends(get_current_superuser)],
+    current_user: Annotated[Utilisateur, Depends(get_admin_user)],
 ):
-    """Met à jour une image (admin)."""
+    """Met à jour une image (admin de la compagnie ou super admin)."""
+    await _get_bateau_or_404(db, bateau_id, current_user)
     result = await db.execute(
         select(ImageBateau).where(ImageBateau.id == image_id, ImageBateau.bateau_id == bateau_id)
     )
@@ -121,9 +128,10 @@ async def delete_image(
     bateau_id: int,
     image_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _: Annotated[Utilisateur, Depends(get_current_superuser)],
+    current_user: Annotated[Utilisateur, Depends(get_admin_user)],
 ):
-    """Supprime une image (admin)."""
+    """Supprime une image (admin de la compagnie ou super admin)."""
+    await _get_bateau_or_404(db, bateau_id, current_user)
     result = await db.execute(
         select(ImageBateau).where(ImageBateau.id == image_id, ImageBateau.bateau_id == bateau_id)
     )
