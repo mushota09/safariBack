@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.geographie import Port, Ville
 from app.models.route import Route
 from app.models.voyage import ProgrammeVoyage, StatutVoyage
 from app.services.tarification import prix_unitaire_depuis
@@ -76,9 +77,10 @@ class TraverseeService:
         query = select(ProgrammeVoyage).where(
             ProgrammeVoyage.statut.in_([
                 StatutVoyage.programme,
-                StatutVoyage.confirme
+                StatutVoyage.confirme,
+                StatutVoyage.retarde,
             ])
-        )
+        ).order_by(ProgrammeVoyage.date_depart_programme, ProgrammeVoyage.id)
 
         # Filtres
         if search_params.port_depart:
@@ -95,8 +97,8 @@ class TraverseeService:
 
         # Charger les relations
         query = query.options(
-            selectinload(ProgrammeVoyage.port_depart),
-            selectinload(ProgrammeVoyage.port_arrivee),
+            selectinload(ProgrammeVoyage.port_depart).selectinload(Port.ville).selectinload(Ville.pays),
+            selectinload(ProgrammeVoyage.port_arrivee).selectinload(Port.ville).selectinload(Ville.pays),
             selectinload(ProgrammeVoyage.bateau),
             selectinload(ProgrammeVoyage.compagnie),
             selectinload(ProgrammeVoyage.route).selectinload(Route.tarifs_saisonniers),
@@ -108,22 +110,26 @@ class TraverseeService:
 
         return query
 
+    @staticmethod
+    def _port_info(port) -> dict:
+        ville = getattr(port, "ville", None)
+        pays = getattr(ville, "pays", None) if ville is not None else None
+        return {
+            "id": port.id,
+            "nom": port.nom,
+            "code_international": port.code_international,
+            "ville": ville.nom if ville is not None else None,
+            "pays": pays.nom if pays is not None else None,
+        }
+
     def _voyage_to_response(self, voyage: ProgrammeVoyage) -> TraverseeResponse:
         """Convertit un ProgrammeVoyage en TraverseeResponse"""
         bateau = voyage.bateau
         compagnie = voyage.compagnie
         return TraverseeResponse(
             id=voyage.id,
-            port_depart={
-                "id": voyage.port_depart.id,
-                "nom": voyage.port_depart.nom,
-                "code_international": voyage.port_depart.code_international,
-            },
-            port_arrivee={
-                "id": voyage.port_arrivee.id,
-                "nom": voyage.port_arrivee.nom,
-                "code_international": voyage.port_arrivee.code_international,
-            },
+            port_depart=self._port_info(voyage.port_depart),
+            port_arrivee=self._port_info(voyage.port_arrivee),
             bateau={
                 "id": bateau.id,
                 "nom": bateau.nom,
@@ -169,6 +175,8 @@ class TraverseeService:
             equipage_nombre=voyage.equipage_nombre,
             remarques=voyage.remarques,
             retard_motif=voyage.retard_motif,
+            duree_minutes=int((voyage.date_arrivee_programmee - voyage.date_depart_programme).total_seconds() // 60),
+            distance_milles=voyage.route.distance_milles if voyage.route else None,
         )
 
     def _generate_cache_key(self, search_params: TraverseeSearchParams) -> str:

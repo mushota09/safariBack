@@ -3,18 +3,20 @@
 Chaque liste est limitée à la compagnie du compte connecté. Un super admin
 voit tout, ou une seule compagnie avec le paramètre ``compagnie_id``.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import ceil
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.database import get_db
 from app.dependencies import get_admin_user, get_staff_user
+from app.models.colis import Colis
 from app.models.compagnie import Bateau, CompagnieBateau
+from app.models.geographie import Port
 from app.models.paiement import ModePaiement, Paiement, StatutPaiement
 from app.models.reservation import Reservation, StatutReservation
 from app.models.utilisateur import Utilisateur
@@ -394,7 +396,91 @@ async def stats(user: AdminUser, db: DB, compagnie_id: Optional[int] = None):
     if scope is None:
         companies = (await db.execute(select(func.count(CompagnieBateau.id)))).scalar_one()
 
+    # Série des 30 derniers jours (réservations créées et encaissements).
+    debut = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+    jour_resa = func.date(Reservation.date_reservation)
+    resa_jours = (await db.execute(
+        select(jour_resa, func.count(Reservation.id))
+        .join(ProgrammeVoyage, Reservation.voyage_id == ProgrammeVoyage.id)
+        .where(Reservation.date_reservation >= debut, *resa_scope)
+        .group_by(jour_resa)
+    )).all()
+    jour_paie = func.date(Paiement.date_paiement)
+    ca_jours = (await db.execute(
+        select(jour_paie, func.coalesce(func.sum(Paiement.montant), 0))
+        .join(Reservation, Paiement.reservation_id == Reservation.id)
+        .join(ProgrammeVoyage, Reservation.voyage_id == ProgrammeVoyage.id)
+        .where(Paiement.statut == StatutPaiement.reussi, Paiement.date_paiement >= debut, *resa_scope)
+        .group_by(jour_paie)
+    )).all()
+    resa_map = {str(d)[:10]: int(n) for d, n in resa_jours}
+    ca_map = {str(d)[:10]: float(m or 0) for d, m in ca_jours}
+    serie = []
+    for i in range(30):
+        jour = (debut + timedelta(days=i)).date().isoformat()
+        serie.append({"date": jour, "reservations": resa_map.get(jour, 0), "chiffre_affaires": round(ca_map.get(jour, 0.0), 2)})
+
+    # Lignes les plus vendues (réservations non annulées).
+    PortDep = aliased(Port)
+    PortArr = aliased(Port)
+    top_rows = (await db.execute(
+        select(
+            PortDep.nom, PortArr.nom,
+            func.count(Reservation.id),
+            func.coalesce(func.sum(Reservation.nombre_passagers), 0),
+            func.coalesce(func.sum(Reservation.montant_total), 0),
+        )
+        .select_from(Reservation)
+        .join(ProgrammeVoyage, Reservation.voyage_id == ProgrammeVoyage.id)
+        .join(PortDep, ProgrammeVoyage.port_depart_id == PortDep.id)
+        .join(PortArr, ProgrammeVoyage.port_arrivee_id == PortArr.id)
+        .where(Reservation.statut_reservation != StatutReservation.annule, *resa_scope)
+        .group_by(PortDep.nom, PortArr.nom)
+        .order_by(func.count(Reservation.id).desc())
+        .limit(5)
+    )).all()
+    top_lignes = [
+        {"port_depart": d, "port_arrivee": a, "reservations": int(n), "passagers": int(p or 0), "montant": round(float(m or 0), 2)}
+        for d, a, n, p, m in top_rows
+    ]
+
+    mode_rows = (await db.execute(
+        select(Paiement.mode_paiement, func.count(Paiement.id), func.coalesce(func.sum(Paiement.montant), 0))
+        .join(Reservation, Paiement.reservation_id == Reservation.id)
+        .join(ProgrammeVoyage, Reservation.voyage_id == ProgrammeVoyage.id)
+        .where(Paiement.statut == StatutPaiement.reussi, *resa_scope)
+        .group_by(Paiement.mode_paiement)
+    )).all()
+    paiements_par_mode = {_enum(m): {"nombre": int(n), "montant": round(float(t or 0), 2)} for m, n, t in mode_rows}
+
+    colis_filter = [Colis.compagnie_id == scope] if scope is not None else []
+    colis_rows = (await db.execute(
+        select(Colis.statut, func.count(Colis.id)).where(*colis_filter).group_by(Colis.statut)
+    )).all()
+    colis_par_statut = {_enum(st): int(n) for st, n in colis_rows}
+
+    fin_jour = now.replace(hour=23, minute=59, second=59)
+    debut_jour = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_filters = [ProgrammeVoyage.date_depart_programme.between(debut_jour, fin_jour)]
+    if scope is not None:
+        today_filters.append(ProgrammeVoyage.compagnie_id == scope)
+    departs_du_jour = (await db.execute(select(func.count(ProgrammeVoyage.id)).where(*today_filters))).scalar_one()
+
+    def _ca(depuis: datetime, jusqu: datetime) -> float:
+        return float(sum(m for d, m in ca_map.items() if depuis.date().isoformat() <= d < jusqu.date().isoformat()))
+
+    ca_7j = _ca(now - timedelta(days=7), now + timedelta(days=1))
+    ca_7j_prec = _ca(now - timedelta(days=14), now - timedelta(days=7))
+
     return {
+        "serie_30_jours": serie,
+        "top_lignes": top_lignes,
+        "paiements_par_mode": paiements_par_mode,
+        "colis_par_statut": colis_par_statut,
+        "colis_total": sum(colis_par_statut.values()),
+        "departs_du_jour": int(departs_du_jour or 0),
+        "chiffre_affaires_7_jours": round(ca_7j, 2),
+        "evolution_7_jours": round(100 * (ca_7j - ca_7j_prec) / ca_7j_prec, 1) if ca_7j_prec else None,
         "reservations_par_statut": by_status,
         "reservations_total": sum(by_status.values()),
         "chiffre_affaires": float(revenue or 0),

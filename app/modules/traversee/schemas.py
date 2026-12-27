@@ -18,6 +18,8 @@ class PortInfo(BaseModel):
     id: int
     nom: str
     code_international: str
+    ville: Optional[str] = None
+    pays: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -82,6 +84,8 @@ class TraverseeResponse(BaseModel):
     equipage_nombre: Optional[int] = None
     remarques: Optional[str] = None
     retard_motif: Optional[str] = None
+    duree_minutes: Optional[int] = None
+    distance_milles: Optional[float] = None
 
     class Config:
         from_attributes = True

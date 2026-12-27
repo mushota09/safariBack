@@ -33,6 +33,7 @@ from app.modules.admin.tarifs import router as admin_tarifs_router, public_route
 from app.modules.admin.journal import router as admin_journal_router
 from app.modules.auth.reset import router as reset_router, admin_router as admin_comptes_router
 from app.modules.notification.router import router as notifications_router
+from app.modules.public.router import router as public_router
 from app.services.journal import JournalMiddleware
 
 # Import des tâches périodiques
@@ -150,6 +151,7 @@ app.include_router(admin_journal_router)
 app.include_router(reset_router)
 app.include_router(admin_comptes_router)
 app.include_router(notifications_router)
+app.include_router(public_router)
 app.include_router(colis_router)
 
 
