@@ -183,6 +183,8 @@ async def change_password(
 @router.get("/google/login")
 async def google_login():
     """Redirige vers la page de connexion Google"""
+    if not settings.google_enabled:
+        raise HTTPException(status_code=503, detail="La connexion Google n'est pas configurée sur ce serveur.")
     google_auth_url = (
         f"https://accounts.google.com/o/oauth2/v2/auth?"
         f"client_id={settings.GOOGLE_CLIENT_ID}&"

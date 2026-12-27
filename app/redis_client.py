@@ -10,12 +10,17 @@ class RedisClient:
         self.pubsub: Optional[redis.client.PubSub] = None
 
     async def connect(self):
-        """Connexion à Redis"""
-        self.redis = await redis.from_url(
-            settings.REDIS_URL,
-            encoding="utf-8",
-            decode_responses=True
-        )
+        """Connexion à Redis. Sans REDIS_URL, ou si Redis ne répond pas, le cache reste désactivé."""
+        if not settings.REDIS_URL:
+            self.redis = None
+            return
+        try:
+            client = redis.from_url(settings.REDIS_URL, encoding="utf-8", decode_responses=True)
+            await client.ping()
+            self.redis = client
+        except Exception as exc:  # noqa: BLE001
+            print(f"⚠️ Redis indisponible, cache désactivé : {exc}")
+            self.redis = None
 
     async def disconnect(self):
         """Déconnexion de Redis"""

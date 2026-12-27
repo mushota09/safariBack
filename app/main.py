@@ -7,6 +7,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
 from app.database import init_db, close_db
+from app.bootstrap import bootstrap_super_admin
 from app.redis_client import redis_client
 
 # Import all models to register them with SQLAlchemy
@@ -41,12 +42,14 @@ async def lifespan(app: FastAPI):
 
     # Connexion à Redis
     await redis_client.connect()
-    print("✅ Redis connected")
+    print("✅ Redis connected" if redis_client.redis else "ℹ️ Redis désactivé")
 
-    # Initialiser la base de données (optionnel en production)
-    if settings.DEBUG:
+    # Initialiser la base de données (tables manquantes uniquement)
+    if settings.DEBUG or settings.DB_AUTO_CREATE:
         await init_db()
         print("✅ Database initialized")
+
+    await bootstrap_super_admin()
 
     # Démarrer le scheduler
     start_scheduler()
