@@ -115,6 +115,11 @@ async def refresh_token(
     except (JWTError, ValueError):
         raise credentials_exception
 
+    # Le compte doit toujours exister et être actif.
+    user = await db.get(Utilisateur, user_id)
+    if user is None or not user.is_active:
+        raise credentials_exception
+
     # Créer de nouveaux tokens
     tokens = auth_service.create_tokens(user_id)
     return tokens

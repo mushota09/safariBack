@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     PDF_DIR: str = "pdfs"
     QR_CODE_DIR: str = "qrcodes"
 
+    # Embarquement : clés des terminaux internes, séparées par des virgules.
+    # Vide par défaut : seule la connexion d'un compte du back-office est acceptée.
+    EMBARQUEMENT_API_KEYS: str = ""
+
     # Paiement
     PAIEMENT_SUCCESS_RATE: float = 0.95
 
@@ -62,6 +66,11 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str
     GOOGLE_REDIRECT_URI: str
+
+    @property
+    def embarquement_api_keys_list(self) -> List[str]:
+        """Clés API d'embarquement configurées (aucune par défaut)."""
+        return [k.strip() for k in self.EMBARQUEMENT_API_KEYS.split(",") if k.strip()]
 
     @property
     def allowed_origins_list(self) -> List[str]:
