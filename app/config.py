@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
 
+    # Données de démonstration (app/demo_seed.py), ajoutées au démarrage si true.
+    SEED_DEMO: bool = False
+
     # Réservation
     RESERVATION_EXPIRATION_MINUTES: int = 30
 
