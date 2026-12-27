@@ -35,3 +35,15 @@ async def test_stats_apercu_traversees(client, session_maker):
     assert items and items[0]["port_depart"]["ville"] and items[0]["duree_minutes"] > 0
     dates = [i["date_depart_programme"] for i in items]
     assert dates == sorted(dates)
+
+
+@pytest.mark.asyncio
+async def test_detail_traversee(client, session_maker):
+    async with session_maker() as db:
+        await seed_demo(db)
+    r = await client.get("/traversees", params={"page": 3, "page_size": 100})
+    voyage = r.json()[0]
+    d = await client.get(f"/traversees/{voyage['id']}")
+    assert d.status_code == 200 and d.json()["id"] == voyage["id"]
+    assert (await client.get("/traversees/999999")).status_code == 404
+    assert (await client.get("/traversees/stream")).status_code == 200

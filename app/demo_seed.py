@@ -670,7 +670,7 @@ async def _activite(db: AsyncSession, ref: dict, comptes: dict, rng: random.Rand
             titre, message = TITRES_NOTIF[t]
             db.add(Notification(
                 utilisateur_id=client.id, type=t, titre=titre, message=message.format(ref=r.reference_reservation),
-                lien="/client/reservations", lu=r.date_reservation < now - timedelta(days=2),
+                lien="/client/my-reservations", lu=r.date_reservation < now - timedelta(days=2),
                 date_creation=r.date_reservation + timedelta(minutes=5 * k),
             ))
     for lic, admin in comptes["admins"].items():
@@ -680,7 +680,7 @@ async def _activite(db: AsyncSession, ref: dict, comptes: dict, rng: random.Rand
                          lu=True, date_creation=now - timedelta(days=20)),
             Notification(utilisateur_id=admin.id, type=TypeNotification.voyage, titre="Licence d'équipage à renouveler",
                          message="Une licence de votre équipage expire dans moins de 30 jours.",
-                         lien="/agency/equipage", lu=False, date_creation=now - timedelta(hours=6)),
+                         lien="/agency/crew", lu=False, date_creation=now - timedelta(hours=6)),
         ])
 
     # Journal d'activité
