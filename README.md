@@ -461,3 +461,20 @@ MIT
 ## 👨‍💻 Auteur
 
 Développé avec ❤️ pour la gestion de réservations de billets de bateau
+
+## ✉️ E-mails (facultatif)
+
+Sans SMTP, l'API fonctionne : les notifications restent visibles dans l'application,
+le lien « mot de passe oublié » est écrit dans les journaux du serveur, et un admin
+peut générer un lien de réinitialisation depuis le back-office (écran Agents).
+
+Pour envoyer de vrais e-mails, renseigner dans Render :
+
+| Variable | Exemple |
+|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` (ou `465` en TLS direct) |
+| `SMTP_USER` | adresse du compte d'envoi |
+| `SMTP_PASSWORD` | mot de passe d'application du compte |
+| `SMTP_FROM` | `Safari <adresse@domaine>` |
+| `FRONTEND_URL` | `https://safari-front.vercel.app` (liens des e-mails) |

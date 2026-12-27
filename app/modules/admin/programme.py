@@ -22,6 +22,7 @@ from app.models.route import Route
 from app.models.utilisateur import Utilisateur
 from app.models.voyage import ProgrammeVoyage, StatutVoyage
 from app.modules.admin.common import ensure_owned, page, read_scope, write_company
+from app.services.notifications import notifier_passagers
 
 router = APIRouter(prefix="/admin", tags=["Back-office : programmation"])
 
@@ -391,11 +392,34 @@ async def update_voyage(voyage_id: int, payload: VoyageUpdate, user: AdminUser, 
     if previous_status in (StatutVoyage.annule, StatutVoyage.termine) and new_status and new_status != previous_status:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ce départ est clos et ne peut plus changer de statut")
 
+    previous_depart = voyage.date_depart_programme
     for key, value in data.items():
         setattr(voyage, key, value)
+    await _prevenir_passagers(db, voyage, previous_status, previous_depart)
     await db.commit()
     await db.refresh(voyage)
     return VoyageOut.model_validate(voyage, from_attributes=True)
+
+
+async def _prevenir_passagers(db: AsyncSession, voyage: ProgrammeVoyage, previous_status: StatutVoyage, previous_depart: datetime) -> None:
+    """Prévient les passagers d'un retard, d'une annulation ou d'un changement d'horaire."""
+    dep = await db.get(Port, voyage.port_depart_id)
+    arr = await db.get(Port, voyage.port_arrivee_id)
+    trajet = f"{dep.nom if dep else '?'} → {arr.nom if arr else '?'}"
+    quand = voyage.date_depart_programme.strftime("%d/%m/%Y à %H:%M")
+    if voyage.statut != previous_status and voyage.statut == StatutVoyage.annule:
+        await notifier_passagers(db, voyage.id, f"Traversée annulée : {trajet}",
+                                 f"Le départ du {quand} est annulé. Motif : {voyage.annulation_motif}. Contactez la compagnie pour le remboursement ou un autre départ.")
+    elif voyage.statut != previous_status and voyage.statut == StatutVoyage.retarde:
+        await notifier_passagers(db, voyage.id, f"Retard : {trajet}",
+                                 f"Le départ prévu le {quand} est retardé. Motif : {voyage.retard_motif}.")
+    elif _naive(voyage.date_depart_programme) != _naive(previous_depart):
+        await notifier_passagers(db, voyage.id, f"Nouvel horaire : {trajet}",
+                                 f"Votre traversée part désormais le {quand}.")
+
+
+def _naive(d: datetime) -> datetime:
+    return d.replace(tzinfo=None) if d.tzinfo else d
 
 
 @router.delete("/voyages/{voyage_id}", status_code=status.HTTP_204_NO_CONTENT)

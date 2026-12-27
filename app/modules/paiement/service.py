@@ -14,6 +14,8 @@ from app.modules.paiement.schemas import PaiementCreate
 from app.services.paiement_simulateur import paiement_simulateur
 from app.services.qrcode import qrcode_service
 from app.services.pdf_generator import pdf_generator
+from app.models.notification import TypeNotification
+from app.services.notifications import notifier_id
 from app.services.email import email_service
 from app.services.ticket_signing import (
     build_global_ticket,
@@ -112,6 +114,14 @@ class PaiementService:
 
             # Générer le ticket
             await self._generate_ticket(db, reservation, background_tasks, user_id)
+            await notifier_id(
+                db, reservation.utilisateur_id,
+                f"Billet confirmé · {reservation.reference_reservation}",
+                "Votre paiement est reçu et votre billet est prêt. Présentez le QR code ou le billet PDF à l'embarquement.",
+                TypeNotification.billet,
+                lien=f"/reservation-details/{reservation.id}",
+                email=False,  # l'e-mail de confirmation avec le billet part déjà
+            )
 
             # Récupérer le voyage pour broadcast
             result_voyage = await db.execute(
@@ -144,6 +154,13 @@ class PaiementService:
         else:
             paiement.statut = StatutPaiement.echoue
             paiement.message_erreur = payment_result.get("message", "Payment failed")
+            await notifier_id(
+                db, reservation.utilisateur_id,
+                f"Paiement non abouti · {reservation.reference_reservation}",
+                f"Le paiement n'a pas abouti ({paiement.message_erreur}). Vous pouvez réessayer depuis votre réservation avant son expiration.",
+                TypeNotification.paiement,
+                lien=f"/reservation-details/{reservation.id}",
+            )
 
         await db.commit()
         await db.refresh(paiement)
