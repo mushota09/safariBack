@@ -1,6 +1,6 @@
 from typing import Annotated, Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,3 +62,12 @@ async def stream_traversees(
         traversee_service.stream_traversees(db, search_params),
         media_type="application/x-ndjson"
     )
+
+
+@router.get("/{voyage_id}", response_model=TraverseeResponse)
+async def get_traversee(voyage_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    """Détail d'une traversée (quel que soit son statut), pour la page publique du départ."""
+    voyage = await traversee_service.get_traversee(db, voyage_id)
+    if voyage is None:
+        raise HTTPException(status_code=404, detail="Traversée introuvable")
+    return voyage

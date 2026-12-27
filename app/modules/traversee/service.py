@@ -72,6 +72,21 @@ class TraverseeService:
                     response = self._voyage_to_response(voyage)
                     yield json.dumps(response.model_dump(), default=str) + "\n"
 
+    async def get_traversee(self, db: AsyncSession, voyage_id: int) -> TraverseeResponse | None:
+        query = select(ProgrammeVoyage).where(ProgrammeVoyage.id == voyage_id).options(*self._load_options())
+        voyage = (await db.execute(query)).scalar_one_or_none()
+        return self._voyage_to_response(voyage) if voyage else None
+
+    @staticmethod
+    def _load_options():
+        return (
+            selectinload(ProgrammeVoyage.port_depart).selectinload(Port.ville).selectinload(Ville.pays),
+            selectinload(ProgrammeVoyage.port_arrivee).selectinload(Port.ville).selectinload(Ville.pays),
+            selectinload(ProgrammeVoyage.bateau),
+            selectinload(ProgrammeVoyage.compagnie),
+            selectinload(ProgrammeVoyage.route).selectinload(Route.tarifs_saisonniers),
+        )
+
     def _build_search_query(self, search_params: TraverseeSearchParams):
         """Construit la requête de recherche"""
         query = select(ProgrammeVoyage).where(
