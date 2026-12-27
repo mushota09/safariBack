@@ -24,8 +24,11 @@ from app.models.document import DocumentVoyageur, TypeDocument
 from app.models.journal import Journal, NiveauLog
 from app.models.equipage import MembreEquipage, PosteEquipage, StatutEquipage
 from app.models.colis import Colis, StatutColis
+from app.models.notification import Notification, TypeNotification
 
 __all__ = [
+    "Notification",
+    "TypeNotification",
     "MembreEquipage",
     "PosteEquipage",
     "StatutEquipage",

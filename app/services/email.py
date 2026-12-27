@@ -23,7 +23,9 @@ class EmailService:
         html_content: str,
         attachments: Optional[List[tuple[str, bytes]]] = None
     ) -> bool:
-        """Envoie un email avec pièces jointes optionnelles"""
+        """Envoie un email avec pièces jointes optionnelles (ignoré sans SMTP configuré)."""
+        if not settings.smtp_enabled:
+            return False
         try:
             message = MIMEMultipart()
             message["From"] = self.from_email
@@ -47,7 +49,8 @@ class EmailService:
                 port=self.smtp_port,
                 username=self.smtp_user,
                 password=self.smtp_password,
-                start_tls=True
+                use_tls=self.smtp_port == 465,
+                start_tls=settings.SMTP_TLS and self.smtp_port != 465,
             )
 
             return True

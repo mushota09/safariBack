@@ -170,6 +170,9 @@ class AuthService:
             )
 
         user.hashed_password = self.get_password_hash(new_password)
+        from app.models.notification import TypeNotification
+        from app.services.notifications import notifier
+        notifier(db, user, "Mot de passe modifié", "Le mot de passe de votre compte vient d'être changé. Si ce n'est pas vous, réinitialisez-le sans attendre.", TypeNotification.compte)
         await db.commit()
 
         return True

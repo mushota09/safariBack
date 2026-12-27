@@ -293,6 +293,16 @@ class ReservationService:
         if reservation.vehicule_inclus:
             voyage.places_vendues_vehicules -= 1
 
+        from app.models.notification import TypeNotification
+        from app.services.notifications import notifier_id
+        await notifier_id(
+            db, reservation.utilisateur_id,
+            f"Réservation annulée · {reservation.reference_reservation}",
+            f"Votre réservation est annulée. Frais d'annulation : {frais_annulation:.2f} USD.",
+            TypeNotification.reservation,
+            lien=f"/reservation-details/{reservation.id}",
+            email=False,  # un e-mail d'annulation part déjà
+        )
         await db.commit()
 
         # Invalider les caches
