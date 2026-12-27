@@ -34,6 +34,7 @@ class ReservationCreate(BaseModel):
     niveau_id: Optional[int] = None
     chambre_id: Optional[int] = None
     lit_id: Optional[int] = None
+    code_promo: Optional[str] = Field(default=None, max_length=50)
 
 
 class ReservationCreateMultiple(BaseModel):
@@ -45,6 +46,7 @@ class ReservationCreateMultiple(BaseModel):
     vehicule_inclus: bool = False
     type_vehicule: Optional[TypeVehicule] = None
     immatriculation_vehicule: Optional[str] = None
+    code_promo: Optional[str] = Field(default=None, max_length=50)
 
 
 class ReservationUpdate(BaseModel):

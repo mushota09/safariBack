@@ -29,6 +29,7 @@ from app.modules.admin.agents import router as admin_agents_router
 from app.modules.admin.equipage import router as admin_equipage_router
 from app.modules.admin.colis import router as admin_colis_router, public_router as colis_router
 from app.modules.admin.programme import router as admin_programme_router
+from app.modules.admin.tarifs import router as admin_tarifs_router, public_router as promotions_router
 
 # Import des tâches périodiques
 from app.tasks.scheduler import start_scheduler, stop_scheduler
@@ -131,6 +132,8 @@ app.include_router(admin_agents_router)
 app.include_router(admin_equipage_router)
 app.include_router(admin_colis_router)
 app.include_router(admin_programme_router)
+app.include_router(admin_tarifs_router)
+app.include_router(promotions_router)
 app.include_router(colis_router)
 
 
