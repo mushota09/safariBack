@@ -166,32 +166,59 @@ def create_refresh_token(data: dict) -> str:
     return encoded_jwt
 
 
-def _is_staff(user: Utilisateur) -> bool:
-    """Vrai pour un compte du back-office (admin compagnie ou super admin)."""
+def _role(user: Utilisateur) -> str | None:
     role_value = getattr(user, "role", None)
-    role_value = getattr(role_value, "value", role_value)
-    return bool(user.is_superuser or role_value in ("admin_compagnie", "super_admin"))
+    return getattr(role_value, "value", role_value)
+
+
+def _is_staff(user: Utilisateur) -> bool:
+    """Vrai pour un compte du back-office (agent, admin compagnie ou super admin)."""
+    return bool(user.is_superuser or _role(user) in ("agent", "admin_compagnie", "super_admin"))
+
+
+def _is_super(user: Utilisateur) -> bool:
+    return bool(user.is_superuser or _role(user) == "super_admin")
+
+
+class BoardingAccess:
+    """Droit d'embarquer : ``compagnie_id`` limite aux billets de cette compagnie (None = toutes)."""
+
+    def __init__(self, compagnie_id: int | None):
+        self.compagnie_id = compagnie_id
+
+    def __bool__(self) -> bool:
+        return True
+
+
+async def get_staff_user(
+    current_user: Annotated[Utilisateur, Depends(get_current_user)]
+) -> Utilisateur:
+    """Autorise tout compte du back-office, agents compris (lecture opérationnelle)."""
+    if not _is_staff(current_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Back-office access required")
+    return current_user
 
 
 async def verify_api_key(
     x_api_key: Annotated[str | None, Header()] = None,
     authorization: Annotated[str | None, Header()] = None,
     db: Annotated[AsyncSession, Depends(get_db)] = None,
-) -> bool:
+) -> BoardingAccess:
     """Vérifie l'autorisation pour les endpoints d'embarquement.
 
     Acceptable :
     - clé API (header ``X-API-Key``) listée dans la variable d'environnement
       ``EMBARQUEMENT_API_KEYS`` — pour les terminaux internes (kiosques).
       Aucune clé n'est acceptée si la variable est vide ;
-    - **OU** un JWT valide d'un compte du back-office (admin compagnie ou
-      super admin). Un compte client est refusé.
+    - **OU** un JWT valide d'un compte du back-office (agent, admin compagnie
+      ou super admin). Un compte client est refusé. Un agent ou un admin
+      compagnie n'embarque que les billets de sa compagnie.
     """
     valid_api_keys = settings.embarquement_api_keys_list
     if x_api_key and valid_api_keys and any(
         secrets.compare_digest(x_api_key, key) for key in valid_api_keys
     ):
-        return True
+        return BoardingAccess(None)
 
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1]
@@ -214,7 +241,11 @@ async def verify_api_key(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive or unknown user")
         if not _is_staff(user):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Boarding staff access required")
-        return True
+        if _is_super(user):
+            return BoardingAccess(None)
+        if user.compagnie_id is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account not associated with any company")
+        return BoardingAccess(user.compagnie_id)
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

@@ -22,8 +22,15 @@ from app.models.paiement import Paiement, StatutPaiement, ModePaiement
 from app.models.promotion import Promotion, TypeReduction
 from app.models.document import DocumentVoyageur, TypeDocument
 from app.models.journal import Journal, NiveauLog
+from app.models.equipage import MembreEquipage, PosteEquipage, StatutEquipage
+from app.models.colis import Colis, StatutColis
 
 __all__ = [
+    "MembreEquipage",
+    "PosteEquipage",
+    "StatutEquipage",
+    "Colis",
+    "StatutColis",
     "Base",
     "ModeleDeBase",
     "Utilisateur",
