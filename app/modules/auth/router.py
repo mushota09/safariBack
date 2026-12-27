@@ -1,5 +1,5 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from jose import JWTError, jwt
@@ -21,6 +21,8 @@ from app.modules.auth.schemas import (
 from app.modules.auth.service import auth_service
 from app.modules.auth.google_auth import google_auth_service
 from app.models.utilisateur import Utilisateur
+from app.models.journal import NiveauLog
+from app.services.journal import client_ip, journaliser
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -38,12 +40,15 @@ async def register(
 @router.post("/login", response_model=Token)
 async def login(
     login_data: UserLogin,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)]
 ):
     """Connexion d'un utilisateur"""
     user = await auth_service.authenticate(db, login_data)
 
     if not user:
+        journaliser(db, "Échec de connexion", details=f"Identifiant : {login_data.username}", niveau=NiveauLog.WARNING, ip=client_ip(request))
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -56,6 +61,10 @@ async def login(
             detail="Inactive user"
         )
 
+    role = getattr(user.role, "value", user.role)
+    if role != "client":
+        journaliser(db, "Connexion au back-office", utilisateur_id=user.id, ip=client_ip(request))
+        await db.commit()
     tokens = auth_service.create_tokens(user.id)
     return tokens
 
@@ -63,6 +72,7 @@ async def login(
 @router.post("/admin/login", response_model=Token)
 async def admin_login(
     login_data: AdminLogin,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Connexion admin / backoffice — email + mot de passe + code compagnie."""
@@ -73,6 +83,8 @@ async def admin_login(
         login_data.company_code,
     )
     if not user:
+        journaliser(db, "Échec de connexion au back-office", details=f"E-mail : {login_data.email}", niveau=NiveauLog.WARNING, ip=client_ip(request))
+        await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid admin credentials",
@@ -85,6 +97,8 @@ async def admin_login(
             detail="Inactive user",
         )
 
+    journaliser(db, "Connexion au back-office", utilisateur_id=user.id, ip=client_ip(request))
+    await db.commit()
     return auth_service.create_tokens(user.id)
 
 
