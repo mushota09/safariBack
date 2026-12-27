@@ -24,6 +24,9 @@ from app.redis_client import redis_client
 from app.websocket_manager import websocket_manager
 
 
+from app.services.tarification import appliquer_code, prix_unitaire
+
+
 class ReservationService:
     async def create_reservation(
         self,
@@ -85,8 +88,10 @@ class ReservationService:
                     ),
                 )
 
-        # Calculer le montant total
-        montant_total = self._calculate_total_amount(voyage, reservation_data)
+        # Calculer le montant total (tarif saisonnier puis code promo)
+        prix_place = await prix_unitaire(db, voyage)
+        montant_total = self._calculate_total_amount(prix_place, reservation_data)
+        montant_total, _ = await appliquer_code(db, reservation_data.code_promo, voyage, montant_total)
 
         # Créer la réservation
         reference = f"RES-{uuid.uuid4().hex[:12].upper()}"
@@ -327,11 +332,10 @@ class ReservationService:
 
     def _calculate_total_amount(
         self,
-        voyage: ProgrammeVoyage,
+        prix_base: float,
         reservation_data: ReservationCreate
     ) -> float:
-        """Calcule le montant total de la réservation"""
-        prix_base = voyage.prix_promotionnel if voyage.prix_promotionnel else voyage.prix_base
+        """Calcule le montant total de la réservation à partir du prix d'une place."""
         montant = prix_base * reservation_data.nombre_passagers
 
         # Ajouter le coût du véhicule si applicable
@@ -640,8 +644,8 @@ class ReservationService:
                     detail="Duplicate vehicle registrations detected"
                 )
 
-        # Calculer le montant total
-        prix_base = voyage.prix_promotionnel if voyage.prix_promotionnel else voyage.prix_base
+        # Calculer le montant total (tarif saisonnier ; code promo appliqué plus bas)
+        prix_base = await prix_unitaire(db, voyage)
         montant_total = 0
 
         # Coût des passagers
@@ -667,6 +671,8 @@ class ReservationService:
         # Coût des véhicules (50% du prix de base par véhicule)
         if reservation_data.vehicules:
             montant_total += (prix_base * 0.5) * len(reservation_data.vehicules)
+
+        montant_total, _ = await appliquer_code(db, reservation_data.code_promo, voyage, montant_total)
 
         # Créer la réservation principale
         reference = f"RES-{uuid.uuid4().hex[:12].upper()}"
@@ -828,7 +834,7 @@ class ReservationService:
         voyage = (await db.execute(voyage_q)).scalar_one()
 
         # Recalculer le montant: déduire la part du passager (prix base + chambre + lit)
-        prix_base = voyage.prix_promotionnel if voyage.prix_promotionnel else voyage.prix_base
+        prix_base = await prix_unitaire(db, voyage)
         deduction = float(prix_base)
         if passager.chambre_id:
             chambre = (

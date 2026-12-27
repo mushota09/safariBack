@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import date, datetime
 from typing import Optional
 
@@ -70,6 +70,7 @@ class TraverseeResponse(BaseModel):
     date_arrivee_programmee: datetime
     prix_base: float
     prix_promotionnel: Optional[float] = None
+    prix_unitaire: Optional[float] = Field(default=None, description="Prix d'une place, saison et promotion du départ comprises")
     statut: str
     places_disponibles_passagers: int
     places_disponibles_vehicules: int

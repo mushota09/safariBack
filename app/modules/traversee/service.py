@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.route import Route
 from app.models.voyage import ProgrammeVoyage, StatutVoyage
+from app.services.tarification import prix_unitaire_depuis
 from app.modules.traversee.schemas import TraverseeSearchParams, TraverseeResponse
 from app.redis_client import redis_client
 
@@ -96,7 +98,8 @@ class TraverseeService:
             selectinload(ProgrammeVoyage.port_depart),
             selectinload(ProgrammeVoyage.port_arrivee),
             selectinload(ProgrammeVoyage.bateau),
-            selectinload(ProgrammeVoyage.compagnie)
+            selectinload(ProgrammeVoyage.compagnie),
+            selectinload(ProgrammeVoyage.route).selectinload(Route.tarifs_saisonniers),
         )
 
         # Pagination
@@ -154,6 +157,7 @@ class TraverseeService:
             date_arrivee_programmee=voyage.date_arrivee_programmee,
             prix_base=voyage.prix_base,
             prix_promotionnel=voyage.prix_promotionnel,
+            prix_unitaire=prix_unitaire_depuis(voyage, voyage.route.tarifs_saisonniers if voyage.route else []),
             statut=voyage.statut.value,
             places_disponibles_passagers=voyage.places_disponibles_passagers - voyage.places_vendues_passagers,
             places_disponibles_vehicules=voyage.places_disponibles_vehicules - voyage.places_vendues_vehicules,
