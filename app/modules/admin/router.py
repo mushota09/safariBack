@@ -139,7 +139,7 @@ def _reservation_query():
 
 @router.get("/reservations")
 async def list_reservations(
-    user: AdminUser,
+    user: StaffUser,
     db: DB,
     compagnie_id: Optional[int] = None,
     voyage_id: Optional[int] = None,
@@ -184,7 +184,7 @@ async def list_reservations(
 
 
 @router.get("/reservations/{reservation_id}")
-async def get_reservation(reservation_id: int, user: AdminUser, db: DB):
+async def get_reservation(reservation_id: int, user: StaffUser, db: DB):
     """Détail d'une réservation (passagers et véhicules)."""
     query = _reservation_query().where(Reservation.id == reservation_id).options(
         selectinload(Reservation.passagers_details),
