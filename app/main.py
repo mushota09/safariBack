@@ -30,6 +30,8 @@ from app.modules.admin.equipage import router as admin_equipage_router
 from app.modules.admin.colis import router as admin_colis_router, public_router as colis_router
 from app.modules.admin.programme import router as admin_programme_router
 from app.modules.admin.tarifs import router as admin_tarifs_router, public_router as promotions_router
+from app.modules.admin.journal import router as admin_journal_router
+from app.services.journal import JournalMiddleware
 
 # Import des tâches périodiques
 from app.tasks.scheduler import start_scheduler, stop_scheduler
@@ -87,6 +89,9 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+# Journal d'activité (écritures du back-office)
+app.add_middleware(JournalMiddleware)
+
 # CORS
 app.add_middleware(
     CORSMiddleware,
@@ -134,6 +139,7 @@ app.include_router(admin_colis_router)
 app.include_router(admin_programme_router)
 app.include_router(admin_tarifs_router)
 app.include_router(promotions_router)
+app.include_router(admin_journal_router)
 app.include_router(colis_router)
 
 
