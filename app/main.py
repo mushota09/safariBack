@@ -60,6 +60,11 @@ async def lifespan(app: FastAPI):
 
     await bootstrap_super_admin()
 
+    if settings.SEED_DEMO:
+        from app.demo_seed import run_demo_seed
+
+        await run_demo_seed()
+
     # Démarrer le scheduler
     start_scheduler()
     print("✅ Scheduler started")

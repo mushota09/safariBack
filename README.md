@@ -478,3 +478,19 @@ Pour envoyer de vrais e-mails, renseigner dans Render :
 | `SMTP_PASSWORD` | mot de passe d'application du compte |
 | `SMTP_FROM` | `Safari <adresse@domaine>` |
 | `FRONTEND_URL` | `https://safari-front.vercel.app` (liens des e-mails) |
+
+
+## Données de démonstration
+
+`app/demo_seed.py` ajoute un jeu de données réaliste (Grands Lacs : 4 compagnies, 8 bateaux, 12 ports,
+19 lignes, environ 7 semaines de départs, réservations payées, billets signés, colis, équipage,
+promotions, notifications, journal).
+
+- Sur Render : mettre `SEED_DEMO=true`, l'ajout se fait au démarrage.
+- En local : `python -m scripts.seed_demo`.
+
+Le script est idempotent et ne supprime ni ne modifie rien en dehors des données marquées démo
+(licences `DEMO-…`, comptes `@demo.safari.app`, réservations `DEMO-…`, colis `COL-DEMO…`).
+Les comptes de démonstration prennent le mot de passe `DEMO_ACCOUNTS_PASSWORD` s'il est défini
+(12 caractères minimum), sinon un mot de passe aléatoire : un administrateur peut alors générer
+un lien de réinitialisation depuis l'écran Agents.
