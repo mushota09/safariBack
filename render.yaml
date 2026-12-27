@@ -16,11 +16,6 @@ services:
         value: 3.11.11
       - key: DATABASE_URL
         sync: false
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: safari-cache
-          property: connectionString
       - key: SECRET_KEY
         generateValue: true
       - key: DB_AUTO_CREATE
@@ -49,10 +44,3 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         sync: false
-
-  - type: keyvalue
-    name: safari-cache
-    plan: free
-    region: frankfurt
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: []

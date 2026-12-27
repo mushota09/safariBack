@@ -157,6 +157,21 @@ L'API sera disponible sur `http://localhost:8000`
 
 Documentation interactive: `http://localhost:8000/docs`
 
+## ✅ Tests
+
+Les tests tournent sur une base SQLite en mémoire, sans Postgres ni Redis :
+
+```bash
+uv sync
+uv run pytest
+```
+
+Ils couvrent la connexion (client, admin avec code compagnie, jetons), les agents, l'équipage, les colis (dont le suivi public sans données personnelles) et l'embarquement limité à la compagnie de l'agent.
+
+## ☁️ Déploiement (Render)
+
+Le service `safari-api` démarre avec `DATABASE_URL` et `SECRET_KEY`. Redis, l'e-mail et la connexion Google sont facultatifs. `DB_AUTO_CREATE=true` crée les tables manquantes, et `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` créent le premier super administrateur s'il n'en existe aucun. Voir `render.yaml`.
+
 ## 📚 Documentation API
 
 ### Authentification
