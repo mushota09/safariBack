@@ -295,18 +295,31 @@ async def list_voyages(
     items = []
     for v in rows:
         data = _voyage_dict(v)
+        # places_disponibles_* en base = capacité ouverte à la vente ; on renvoie
+        # aussi ce qui reste, pour que « vendues / total » soit juste.
         sold = v.places_vendues_passagers or 0
-        free = v.places_disponibles_passagers or 0
+        total = v.places_disponibles_passagers or 0
+        sold_veh = v.places_vendues_vehicules or 0
+        total_veh = v.places_disponibles_vehicules or 0
         data.update({
+            "bateau_id": v.bateau_id,
+            "route_id": v.route_id,
+            "port_depart_id": v.port_depart_id,
+            "port_arrivee_id": v.port_arrivee_id,
             "prix_base": v.prix_base,
             "prix_promotionnel": v.prix_promotionnel,
             "places_vendues_passagers": sold,
-            "places_disponibles_passagers": free,
-            "places_vendues_vehicules": v.places_vendues_vehicules or 0,
-            "places_disponibles_vehicules": v.places_disponibles_vehicules or 0,
-            "taux_remplissage": round(100 * sold / (sold + free), 1) if (sold + free) else 0,
+            "places_totales_passagers": total,
+            "places_disponibles_passagers": max(0, total - sold),
+            "places_vendues_vehicules": sold_veh,
+            "places_totales_vehicules": total_veh,
+            "places_disponibles_vehicules": max(0, total_veh - sold_veh),
+            "taux_remplissage": round(100 * sold / total, 1) if total else 0,
             "capitaine_nom": v.capitaine_nom,
+            "equipage_nombre": v.equipage_nombre,
+            "remarques": v.remarques,
             "retard_motif": v.retard_motif,
+            "annulation_motif": v.annulation_motif,
         })
         items.append(data)
     return _page(items, total, page, page_size)
@@ -350,7 +363,7 @@ async def stats(user: AdminUser, db: DB, compagnie_id: Optional[int] = None):
             func.coalesce(func.sum(ProgrammeVoyage.places_disponibles_passagers), 0),
         ).where(*upcoming_filters)
     )).one()
-    sold, free = int(upcoming[1] or 0), int(upcoming[2] or 0)
+    sold, capacity = int(upcoming[1] or 0), int(upcoming[2] or 0)
 
     boats_filter = [Bateau.compagnie_id == scope] if scope is not None else []
     boats = (await db.execute(select(func.count(Bateau.id)).where(*boats_filter))).scalar_one()
@@ -364,7 +377,7 @@ async def stats(user: AdminUser, db: DB, compagnie_id: Optional[int] = None):
         "chiffre_affaires": float(revenue or 0),
         "passagers_confirmes": int(passengers or 0),
         "voyages_a_venir": int(upcoming[0] or 0),
-        "taux_remplissage_a_venir": round(100 * sold / (sold + free), 1) if (sold + free) else 0,
+        "taux_remplissage_a_venir": round(100 * sold / capacity, 1) if capacity else 0,
         "bateaux": int(boats or 0),
         "compagnies": companies,
     }
