@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # Paiement
     PAIEMENT_SUCCESS_RATE: float = 0.95
 
+    # Adresse du front, utilisée pour le retour de la connexion Google.
+    FRONTEND_URL: str = "http://localhost:3000"
+
     # Google OAuth - MUST be set in .env
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str

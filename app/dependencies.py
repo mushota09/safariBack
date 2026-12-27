@@ -64,30 +64,21 @@ async def get_current_user_allow_inactive(
     )
 
     try:
-        print(f"🔑 Decoding token: {token[:20]}...")
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id_str: str = payload.get("sub")
-        print(f"👤 User ID from token (string): {user_id_str}")
         if user_id_str is None:
-            print("❌ User ID is None")
             raise credentials_exception
         user_id = int(user_id_str)  # Convert string to int
-        print(f"👤 User ID converted to int: {user_id}")
     except JWTError as e:
-        print(f"❌ JWT Error: {e}")
         raise credentials_exception
     except ValueError as e:
-        print(f"❌ ValueError converting user_id: {e}")
         raise credentials_exception
 
     result = await db.execute(select(Utilisateur).where(Utilisateur.id == user_id))
     user = result.scalar_one_or_none()
 
     if user is None:
-        print(f"❌ User not found in database: {user_id}")
         raise credentials_exception
-
-    print(f"✅ User found: {user.email}, is_active: {user.is_active}")
     return user
 
 

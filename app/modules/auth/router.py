@@ -15,7 +15,8 @@ from app.modules.auth.schemas import (
     TokenRefresh,
     UserResponse,
     PasswordChange,
-    CompleteProfile
+    CompleteProfile,
+    ProfileUpdate,
 )
 from app.modules.auth.service import auth_service
 from app.modules.auth.google_auth import google_auth_service
@@ -133,6 +134,35 @@ async def get_current_user_info(
     return current_user
 
 
+@router.put("/me", response_model=UserResponse)
+async def update_current_user(
+    profile: ProfileUpdate,
+    current_user: Annotated[Utilisateur, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Mettre à jour le profil de l'utilisateur connecté."""
+    data = profile.model_dump(exclude_unset=True)
+    phone = data.get("numero_telephone")
+    if phone and phone != current_user.numero_telephone:
+        from sqlalchemy import select
+        taken = await db.execute(
+            select(Utilisateur.id).where(
+                Utilisateur.numero_telephone == phone,
+                Utilisateur.id != current_user.id,
+            )
+        )
+        if taken.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phone number already registered",
+            )
+    for field, value in data.items():
+        setattr(current_user, field, value)
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
+
+
 @router.post("/change-password")
 async def change_password(
     password_data: PasswordChange,
@@ -186,21 +216,14 @@ async def google_callback(
     # Vérifier si le profil est complet (numéro de téléphone None = profil incomplet)
     profile_complete = user.numero_telephone is not None
 
-    # Rediriger vers le frontend avec les tokens
-    if profile_complete:
-        # Profil complet - redirection normale
-        frontend_url = (
-            f"http://localhost:3000/auth/callback?"
-            f"access_token={tokens['access_token']}&"
-            f"refresh_token={tokens['refresh_token']}"
-        )
-    else:
-        # Profil incomplet - redirection vers page de complétion
-        frontend_url = (
-            f"http://localhost:3000/complete-profile?"
-            f"access_token={tokens['access_token']}&"
-            f"refresh_token={tokens['refresh_token']}"
-        )
+    # Rediriger vers le front. Les jetons passent dans le fragment (#) de
+    # l'adresse : il n'est jamais envoyé aux serveurs ni écrit dans leurs journaux.
+    base = settings.FRONTEND_URL.rstrip("/")
+    page = "auth/callback" if profile_complete else "complete-profile"
+    frontend_url = (
+        f"{base}/{page}#access_token={tokens['access_token']}"
+        f"&refresh_token={tokens['refresh_token']}"
+    )
 
     return RedirectResponse(url=frontend_url)
 
