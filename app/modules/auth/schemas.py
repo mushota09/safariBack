@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 
@@ -48,6 +48,7 @@ class UserResponse(BaseModel):
     notification_sms: bool
     role: str = "client"
     compagnie_id: Optional[int] = None
+    date_creation: Optional[datetime] = None
 
     @field_validator("role", mode="before")
     @classmethod
@@ -68,3 +69,20 @@ class CompleteProfile(BaseModel):
     numero_telephone: str = Field(..., min_length=8, max_length=20)
     date_naissance: date
 
+
+
+class ProfileUpdate(BaseModel):
+    """Champs du profil que l'utilisateur peut modifier lui-même."""
+    nom_complet: Optional[str] = Field(None, min_length=2, max_length=200)
+    numero_telephone: Optional[str] = Field(None, min_length=8, max_length=20)
+    photo_profil: Optional[str] = Field(None, max_length=500)
+    langue_preferee: Optional[str] = Field(None, min_length=2, max_length=5)
+    notification_email: Optional[bool] = None
+    notification_sms: Optional[bool] = None
+
+    @field_validator("photo_profil")
+    @classmethod
+    def _photo_is_url(cls, value):
+        if value and not value.startswith(("https://", "http://")):
+            raise ValueError("La photo doit être une adresse http(s)")
+        return value
